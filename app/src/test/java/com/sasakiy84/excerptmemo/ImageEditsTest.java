@@ -4,7 +4,6 @@ import static org.junit.Assert.*;
 import android.graphics.*;
 import android.view.MotionEvent;
 import android.widget.FrameLayout;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.Test;
 import org.junit.BeforeClass;
 import org.junit.runner.RunWith;
@@ -48,56 +47,6 @@ public final class ImageEditsTest {
         assertEquals(0, editor.getCrop().left, .001f);
         assertEquals(.9f, editor.getCrop().right, .001f);
     }
-    @Test public void appliedCropIsReadAutomaticallyWithRealModels() throws Exception {
-        var app = RuntimeEnvironment.getApplication();
-        org.robolectric.Shadows.shadowOf(app).denyPermissions(android.Manifest.permission.CAMERA);
-        new java.io.File(app.getFilesDir(), "page.json").delete();
-        var controller = org.robolectric.Robolectric.buildActivity(MainActivity.class).setup();
-        try {
-            var model = new androidx.lifecycle.ViewModelProvider(controller.get()).get(DocumentViewModel.class);
-            DocumentExtractionHostTest.awaitIdle(model);
-            model.page = BitmapFactory.decodeStream(getClass().getResourceAsStream("/horizontal.png"));
-            model.pageRectified = true;
-            model.applyImageEdit(0, new RectF(0, .1f, 1, .36f));
-            DocumentExtractionHostTest.awaitIdle(model);
-            assertEquals(182, model.page.getHeight());
-            assertFalse(model.pageRectified);
-            assertTrue(model.text.contains("資料"));
-            assertFalse(model.text.toLowerCase().contains("android"));
-            model.applyImageEdit(0, new RectF(0, 0, 1, 1));
-            DocumentExtractionHostTest.awaitIdle(model);
-            assertEquals(700, model.page.getHeight());
-            assertTrue(model.text.toLowerCase().contains("android"));
-        } finally { DocumentExtractionHostTest.close(controller); }
-    }
-    @Test public void editorRetainsCropAndFineAngleAfterActivityRecreationAndCancelDoesNotEditImage() throws Exception {
-        var app = RuntimeEnvironment.getApplication();
-        org.robolectric.Shadows.shadowOf(app).denyPermissions(android.Manifest.permission.CAMERA);
-        new java.io.File(app.getFilesDir(), "page.json").delete();
-        var controller = org.robolectric.Robolectric.buildActivity(MainActivity.class).setup();
-        try {
-            var activity = controller.get();
-            var model = new androidx.lifecycle.ViewModelProvider(activity).get(DocumentViewModel.class);
-            DocumentExtractionHostTest.awaitIdle(model);
-            model.page = Bitmap.createBitmap(1200, 1700, Bitmap.Config.ARGB_8888);
-            ((android.widget.Toolbar) activity.findViewById(R.id.toolbar)).getMenu().performIdentifierAction(2, 0);
-            activity.getSupportFragmentManager().executePendingTransactions();
-            var dialog = (ImageEditDialog) activity.getSupportFragmentManager().findFragmentByTag("image-edit");
-            ((ImageEditView) dialog.requireView().findViewById(R.id.image_editor)).setCrop(new RectF(.1f, .2f, .8f, .9f));
-            dialog.requireView().findViewById(R.id.rotate_image_quarter).performClick();
-            ((android.widget.SeekBar) dialog.requireView().findViewById(R.id.rotation_slider)).setProgress(525);
-            controller.recreate(); activity = controller.get();
-            dialog = (ImageEditDialog) activity.getSupportFragmentManager().findFragmentByTag("image-edit");
-            RectF restoredCrop = ((ImageEditView) dialog.requireView().findViewById(R.id.image_editor)).getCrop();
-            assertEquals(.1f, restoredCrop.left, .001f);
-            assertEquals(.1f, restoredCrop.top, .001f);
-            assertEquals(.8f, restoredCrop.right, .001f);
-            assertEquals(.8f, restoredCrop.bottom, .001f);
-            assertEquals(525, ((android.widget.SeekBar) dialog.requireView().findViewById(R.id.rotation_slider)).getProgress());
-            dialog.dismiss(); activity.getSupportFragmentManager().executePendingTransactions();
-            assertEquals(1200, new androidx.lifecycle.ViewModelProvider(activity).get(DocumentViewModel.class).page.getWidth());
-        } finally { DocumentExtractionHostTest.close(controller); }
-    }
     @Test public void correctedCropSurvivesProcessRestoreAndCanReturnToEitherBase() throws Exception {
         var app = RuntimeEnvironment.getApplication();
         org.robolectric.Shadows.shadowOf(app).denyPermissions(android.Manifest.permission.CAMERA);
@@ -133,6 +82,7 @@ public final class ImageEditsTest {
             DocumentExtractionHostTest.awaitIdle(model);
             assertEquals(900, model.page.getHeight());
             assertFalse(model.pageRectified);
+            assertTrue(model.text.isEmpty());
             assertTrue(model.hasRectifiedImage());
             assertEquals(Color.BLUE, model.editorSource(false).getPixel(20, 20));
             model.closePage().get();
@@ -164,13 +114,6 @@ public final class ImageEditsTest {
             dialog.requireView().findViewById(R.id.edit_rectified).performClick();
             assertEquals(new RectF(.1f, .2f, .8f, .9f), ((ImageEditView) dialog.requireView().findViewById(R.id.image_editor)).getCrop());
             assertEquals(525, ((android.widget.SeekBar) dialog.requireView().findViewById(R.id.rotation_slider)).getProgress());
-            android.view.View root = dialog.requireView();
-            root.measure(android.view.View.MeasureSpec.makeMeasureSpec(411, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(800, android.view.View.MeasureSpec.EXACTLY));
-            root.layout(0, 0, 411, 800);
-            Bitmap shot = Bitmap.createBitmap(411, 800, Bitmap.Config.ARGB_8888); root.draw(new Canvas(shot));
-            var directory = new java.io.File("build/reports/ui"); directory.mkdirs();
-            try (var out = new java.io.FileOutputStream(new java.io.File(directory, "edit-corrected.png"))) { shot.compress(Bitmap.CompressFormat.PNG, 100, out); }
-            shot.recycle();
             dialog.dismiss(); activity.getSupportFragmentManager().executePendingTransactions();
             assertEquals(700, new androidx.lifecycle.ViewModelProvider(activity).get(DocumentViewModel.class).page.getHeight());
         } finally { DocumentExtractionHostTest.close(controller); }

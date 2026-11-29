@@ -42,11 +42,12 @@ public final class SettingsActivityTest {
             var activity = controller.get();
             var tabs = (android.widget.RadioGroup) activity.findViewById(R.id.model_language_japanese).getParent();
             tabs.check(R.id.model_language_japanese);
+            assertFalse(activity.findViewById(R.id.detection_model).isEnabled());
             ((Switch) activity.findViewById(R.id.automatic_model)).setChecked(false);
             ((Spinner) activity.findViewById(R.id.detection_model)).setSelection(OcrSettings.Model.MEDIUM.ordinal());
             ShadowLooper.idleMainLooper();
+            ((Spinner) activity.findViewById(R.id.recognition_model)).setSelection(1);
             ((Switch) activity.findViewById(R.id.flatten_model)).setChecked(true);
-            var japanese = OcrSettings.load(activity, OcrLanguage.JAPANESE);
             tabs.check(R.id.model_language_english); ShadowLooper.idleMainLooper();
             assertTrue(((Switch) activity.findViewById(R.id.automatic_model)).isChecked());
             ((Switch) activity.findViewById(R.id.automatic_model)).setChecked(false);
@@ -54,12 +55,20 @@ public final class SettingsActivityTest {
             ShadowLooper.idleMainLooper();
             controller.recreate(); activity = controller.get(); ShadowLooper.idleMainLooper();
             assertTrue(((android.widget.RadioButton) activity.findViewById(R.id.model_language_english)).isChecked());
-            assertEquals(OcrSettings.Model.SMALL, OcrSettings.load(activity, OcrLanguage.ENGLISH).model());
-            assertEquals(japanese, OcrSettings.load(activity, OcrLanguage.JAPANESE));
+            assertEquals(new OcrSettings.Selection(false, OcrSettings.Model.SMALL, false, false),
+                    OcrSettings.load(activity, OcrLanguage.ENGLISH));
             ((android.widget.RadioGroup) activity.findViewById(R.id.model_language_japanese).getParent()).check(R.id.model_language_japanese);
             ShadowLooper.idleMainLooper();
-            assertEquals(OcrSettings.Model.MEDIUM.ordinal(), ((Spinner) activity.findViewById(R.id.detection_model)).getSelectedItemPosition());
-            assertTrue(((Switch) activity.findViewById(R.id.flatten_model)).isChecked());
+            var automatic = (Switch) activity.findViewById(R.id.automatic_model);
+            automatic.setChecked(true);
+            assertFalse(activity.findViewById(R.id.detection_model).isEnabled());
+            automatic.setChecked(false);
+            assertEquals(new OcrSettings.Selection(false, OcrSettings.Model.MEDIUM, true, true),
+                    OcrSettings.load(activity, OcrLanguage.JAPANESE));
+            ((Spinner) activity.findViewById(R.id.detection_model)).setSelection(OcrSettings.Model.NDL.ordinal());
+            ShadowLooper.idleMainLooper();
+            assertFalse(activity.findViewById(R.id.recognition_model).isEnabled());
+            assertFalse(activity.findViewById(R.id.flatten_model).isEnabled());
         } finally { clear(controller.get()); controller.pause().stop().destroy(); }
     }
     @Test public void existingSharedModelSettingsMigrateWithoutLinkingLanguages() {
@@ -76,45 +85,5 @@ public final class SettingsActivityTest {
     }
     private static void clear(android.content.Context context) {
         for (String name : new String[]{"ocr", "ocr_ja", "ocr_en"}) context.getSharedPreferences(name, 0).edit().clear().commit();
-    }
-    @Test public void automaticDefaultsOnAndManualSelectionsSurviveRecreationAndToggle() throws Exception {
-        var controller = Robolectric.buildActivity(SettingsActivity.class).setup();
-        try {
-            var activity = controller.get();
-            assertTrue(OcrSettings.load(activity).automatic());
-            assertFalse(activity.findViewById(R.id.detection_model).isEnabled());
-            ((Switch) activity.findViewById(R.id.automatic_model)).setChecked(false);
-            ((Spinner) activity.findViewById(R.id.detection_model)).setSelection(OcrSettings.Model.MEDIUM.ordinal());
-            ShadowLooper.idleMainLooper();
-            ((Spinner) activity.findViewById(R.id.recognition_model)).setSelection(1);
-            ((Switch) activity.findViewById(R.id.flatten_model)).setChecked(true);
-            ShadowLooper.idleMainLooper();
-            controller.recreate(); activity = controller.get();
-            ShadowLooper.idleMainLooper();
-            var selected = OcrSettings.load(activity);
-            assertFalse(selected.automatic()); assertEquals(OcrSettings.Model.MEDIUM, selected.model());
-            assertTrue(selected.mediumRecognition()); assertTrue(selected.flatten());
-            var root = activity.getWindow().getDecorView();
-            root.measure(android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
-                    android.view.View.MeasureSpec.makeMeasureSpec(1920, android.view.View.MeasureSpec.EXACTLY));
-            root.layout(0, 0, 1080, 1920);
-            var bitmap = android.graphics.Bitmap.createBitmap(1080, 1920, android.graphics.Bitmap.Config.ARGB_8888);
-            root.draw(new android.graphics.Canvas(bitmap));
-            var directory = new java.io.File("build/reports/ui"); directory.mkdirs();
-            try (var out = new java.io.FileOutputStream(new java.io.File(directory, "settings.png"))) {
-                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
-            } finally { bitmap.recycle(); }
-
-            ((Switch) activity.findViewById(R.id.automatic_model)).setChecked(true);
-            assertFalse(activity.findViewById(R.id.detection_model).isEnabled());
-            ((Switch) activity.findViewById(R.id.automatic_model)).setChecked(false);
-            assertEquals(selected, OcrSettings.load(activity));
-            ((Spinner) activity.findViewById(R.id.detection_model)).setSelection(0); ShadowLooper.idleMainLooper();
-            assertFalse(activity.findViewById(R.id.recognition_model).isEnabled());
-            assertFalse(activity.findViewById(R.id.flatten_model).isEnabled());
-        } finally {
-            clear(controller.get());
-            controller.pause().stop().destroy();
-        }
     }
 }

@@ -13,7 +13,7 @@ android {
         targetSdk = 36
         versionCode = major * 1_000_000 + minor * 1_000 + patch
         versionName = releaseVersion
-        testInstrumentationRunner = "com.sasakiy84.excerptmemo.LocalTestRunner"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs.getByName("debug") { enableV4Signing = true }
     buildTypes {

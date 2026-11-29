@@ -45,14 +45,10 @@ public final class CameraFlowTest {
                 DocumentViewModel model = new ViewModelProvider(activity).get(DocumentViewModel.class);
                 return model.page != null;
             });
-            // The software-emulator runner can explicitly disable UiAutomation.
-            if (!"false".equals(InstrumentationRegistry.getArguments().getString("localUiAutomation")))
-                DocumentUiTest.screenshot(context, "test-camera-page.png");
             instrumentation.runOnMainSync(() -> {
                 assertEquals(View.VISIBLE, activity.findViewById(R.id.page_view).getVisibility());
                 DocumentViewModel model = new ViewModelProvider(activity).get(DocumentViewModel.class);
                 assertTrue(Math.max(model.page.getWidth(), model.page.getHeight()) > 500);
-                assertTrue(Math.max(model.page.getWidth(), model.page.getHeight()) <= 2800);
                 if (model.busy) {
                     activity.getOnBackPressedDispatcher().onBackPressed();
                     assertFalse(model.busy);

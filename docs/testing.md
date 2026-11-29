@@ -8,9 +8,9 @@ python3 scripts/verify-models.py
 python3 scripts/gradle-cloud.py --no-daemon testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
 ```
 
-ホスト側は標準 74 件と、外部の提供写真を使う任意の比較・編集確認 3 件です。読み順・復号、実モデル OCR、選択・コピー、引用・フィルタ、画像編集、段落整形、文章ドロワー、処理経路の判定、PP-OCR と補正済みページの再読取りを確認します。OCR と画面には Android 16 の Robolectric と native graphics を使い、OCR は同じバージョンの ONNX Runtime の Linux CPU カーネルで実行します。認識結果をモックしていません。画面画像は `app/build/reports/ui/` に出力します。
+ホストでは実モデルで画像の取り込み、文字認識、補正済みページの再読取りを確認します。読み順、文字選択、引用、画像編集、設定の保存は Android 16 の Robolectric で確認します。OCR には同じバージョンの ONNX Runtime の Linux CPU カーネルを使います。削除・統合したケースは [テストの棚卸し](test-audit.md) を参照してください。
 
-提供写真を使う任意テストの実行方法と、ランタイム・画像補間の違いは [ocr-comparison.md](ocr-comparison.md) を参照してください。写真を指定しない通常実行では、この 1 件はスキップされます。
+提供写真を使う [モデル比較](ocr-selective-comparison.md#再現) は、写真を指定しない通常実行ではスキップされます。
 
 ## Android 16
 
@@ -35,19 +35,11 @@ incremental install を使う場合、配信元 APK は `ANDROID_USER_HOME/test-
 ソフトウェア実行で変更箇所を確認するときは、対象を指定できます。
 
 ```sh
-python3 scripts/run-device-tests.py --root-staging --no-ui-automation \
+python3 scripts/run-device-tests.py --root-staging --skip-unlock \
   --class-name com.sasakiy84.excerptmemo.PaddleInstrumentedTest#japaneseDetectorsExecuteOnAndroidCpu --expected-tests 1
-python3 scripts/run-device-tests.py --reuse-app --no-ui-automation \
-  --class-name com.sasakiy84.excerptmemo.DocumentUiTest#selectCharactersSwitchToTextCopyAndRestoreAfterRotation \
-  --expected-tests 1
 ```
 
-端末では生成画像や小さなテンソルを使って互換性を確認し、速度比較には使用しません。PP-OCR と UVDoc は独立したテストにして、それぞれの結果とタイムアウトを記録します。
-UVDoc は仮想化なしのエミュレーターでは 20 分枠でも完了しなかったため、機能確認の上限を 60 分にしています。実行時間の評価は提供写真を使うホスト側の比較テストで行います。
-
-端末テストでは同梱モデルの日本語・英語・縦書き認識、空白画像、切り出しと座標、文字のタップ・範囲のドラッグ、テキスト画面、コピー、画面再作成、カメラ撮影と戻る操作を確認します。画像の認識を含む通しのテストもあります。
-
-テスト用の画像は Android のフォントで描画しています。撮影の確認にはエミュレーターの仮想カメラを使います。実機カメラでの画質と処理時間は別途確認が必要です。
+端末では CameraX の撮影とカメラ画面への復帰を確認します。Android 版の ONNX Runtime で縦書き認識、PP-OCR の検出器と medium 認識器の実行を確認し、英語文の認識では Android 版の OpenCV も通します。画面再作成後の範囲選択・コピー、UVDoc 補正、画像編集はホストで確認します。実行時間の比較には提供写真を使うホスト側のベンチマークを使います。
 
 ## リリース APK
 
@@ -60,6 +52,8 @@ python3 scripts/verify-apk.py app/build/outputs/apk/release/app-release.apk 0.6.
 パッケージ名、バージョン、min/target SDK 36、通信権限がないこと、モデル 7 個と文字表 2 個のチェックサム、モデル量の 2 倍上限、arm64 ライブラリ、ELF と ZIP の 16 KB アラインメント、署名を確認します。
 
 ## 初版のリリース前の確認
+
+以下の実行件数、手順、コマンドは各検証を行った時点の記録です。現在の実行手順はこのページ冒頭にあります。
 
 - モデル・文字表 5 ファイルのチェックサム確認: 成功
 - ホスト側の 30 件（実モデル OCR・画面操作を含む）: 成功

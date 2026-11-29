@@ -2,8 +2,11 @@ package com.sasakiy84.excerptmemo;
 
 import static org.junit.Assert.*;
 import android.Manifest;
+import android.content.ClipboardManager;
 import android.graphics.Bitmap;
 import android.view.MotionEvent;
+import android.view.View;
+import android.widget.EditText;
 import androidx.lifecycle.ViewModelProvider;
 import java.io.File;
 import java.util.List;
@@ -37,29 +40,7 @@ public final class PageViewHostTest {
         new File(app.getFilesDir(), "page.json").delete();
     }
 
-    @Test public void draggingEndHandleSelectsOnlyTheFirstThreeCharacters() throws Exception {
-        var controller = Robolectric.buildActivity(MainActivity.class).setup();
-        try {
-            var activity = controller.get();
-            var model = new ViewModelProvider(activity).get(DocumentViewModel.class);
-            DocumentExtractionHostTest.awaitIdle(model);
-            model.closePage().get();
-            model.page = Bitmap.createBitmap(1000, 1000, Bitmap.Config.ARGB_8888);
-            model.allLines = List.of(new OcrLine(100, 100, 900, 180, "資料の文字を読む"));
-            model.setInclusions(false, false, false);
-            PageView view = activity.findViewById(R.id.page_view);
-            view.layout(0, 0, 1000, 1000);
-            float density = activity.getResources().getDisplayMetrics().density;
-            float dx = 8 * density, dy = 12 * density;
-            touch(view, MotionEvent.ACTION_DOWN, 900 + dx, 180 + dy);
-            touch(view, MotionEvent.ACTION_MOVE, 400 + dx, 180 + dy);
-            touch(view, MotionEvent.ACTION_UP, 400 + dx, 180 + dy);
-            assertEquals("資料の", model.text);
-            assertEquals(3, model.selectionEnd);
-        } finally { DocumentExtractionHostTest.close(controller); }
-    }
-
-    @Test public void draggingAcrossTwoLinesSelectsCharactersInReadingOrder() throws Exception {
+    @Test public void selectionAcrossLinesCanBeCopiedAfterActivityRecreation() throws Exception {
         var controller = Robolectric.buildActivity(MainActivity.class).setup();
         try {
             var activity = controller.get();
@@ -75,7 +56,15 @@ public final class PageViewHostTest {
             touch(view, MotionEvent.ACTION_DOWN, 350, 140);
             touch(view, MotionEvent.ACTION_MOVE, 250, 340);
             touch(view, MotionEvent.ACTION_UP, 250, 340);
-            assertEquals("の文字を読む選択", model.text);
+            activity.findViewById(R.id.text_mode).performClick();
+            controller.recreate();
+            activity = controller.get();
+            assertEquals(View.GONE, activity.findViewById(R.id.page_view).getVisibility());
+            EditText result = activity.findViewById(R.id.result_text);
+            assertEquals("の文字を読む選択", result.getText().toString());
+            activity.findViewById(R.id.copy_button).performClick();
+            var clipboard = activity.getSystemService(ClipboardManager.class);
+            assertEquals("の文字を読む選択", clipboard.getPrimaryClip().getItemAt(0).getText().toString());
         } finally { DocumentExtractionHostTest.close(controller); }
     }
 

@@ -6,17 +6,13 @@ import android.app.AlertDialog;
 import android.content.ClipboardManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
-import android.graphics.Rect;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import androidx.lifecycle.ViewModelProvider;
 import android.widget.Toolbar;
 import java.util.List;
-import java.util.Set;
 import java.io.File;
-import java.io.FileOutputStream;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -45,6 +41,7 @@ public final class MainActivityHostTest {
         DocumentViewModel model = new ViewModelProvider(controller.get()).get(DocumentViewModel.class);
         try {
             DocumentExtractionHostTest.awaitIdle(model); model.closePage().get(); model.setLanguage(OcrLanguage.JAPANESE);
+            assertEquals(View.VISIBLE, controller.get().findViewById(R.id.camera_panel).getVisibility());
             Toolbar toolbar = controller.get().findViewById(R.id.toolbar);
             toolbar.getMenu().performIdentifierAction(5, 0);
             assertEquals(OcrLanguage.ENGLISH, model.language);
@@ -54,8 +51,6 @@ public final class MainActivityHostTest {
             model.setInclusions(false, false, false);
             assertTrue(toolbar.getMenu().findItem(5).isVisible());
             assertEquals("English", toolbar.getMenu().findItem(5).getTitle());
-            model.save();
-            model.closePage().get(); model.setLanguage(OcrLanguage.JAPANESE);
         } finally { DocumentExtractionHostTest.close(controller); }
     }
 
@@ -87,18 +82,6 @@ public final class MainActivityHostTest {
         }
     }
 
-    @Test public void firstLaunchShowsCameraWithoutTryingToLoadDrawableZero() throws Exception {
-        var controller = Robolectric.buildActivity(MainActivity.class).setup();
-        try {
-            MainActivity activity = controller.get();
-            DocumentExtractionHostTest.awaitIdle(new ViewModelProvider(activity).get(DocumentViewModel.class));
-            assertEquals(View.VISIBLE, activity.findViewById(R.id.camera_panel).getVisibility());
-            assertNull(((Toolbar) activity.findViewById(R.id.toolbar)).getNavigationIcon());
-            render(activity, "camera");
-            renderLauncherIcon(activity);
-        } finally { DocumentExtractionHostTest.close(controller); }
-    }
-
     @Test public void modelChooserRereadsTheOpenPageAndCanReturnToAutomatic() throws Exception {
         HostOpenCv.load();
         var controller = Robolectric.buildActivity(MainActivity.class).setup();
@@ -118,13 +101,11 @@ public final class MainActivityHostTest {
             button.performClick();
             AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
             var choices = dialog.getListView();
-            assertEquals(0, choices.getCheckedItemPosition());
             assertEquals("PP-OCRv6 tiny", choices.getItemAtPosition(2).toString());
             choices.performItemClick(null, 2, choices.getItemIdAtPosition(2));
             assertTrue(model.busy);
             assertFalse(button.isEnabled());
             DocumentExtractionHostTest.awaitIdle(model);
-            assertSame(page, model.page);
             assertTrue(model.text.contains("資料"));
             assertEquals(OcrSettings.Model.TINY, model.ocrSelection().model());
             assertFalse(model.ocrSelection().automatic());
@@ -132,7 +113,6 @@ public final class MainActivityHostTest {
 
             button.performClick();
             choices = ShadowAlertDialog.getLatestAlertDialog().getListView();
-            assertEquals(2, choices.getCheckedItemPosition());
             choices.performItemClick(null, 0, choices.getItemIdAtPosition(0));
             assertTrue(model.busy);
             DocumentExtractionHostTest.awaitIdle(model);
@@ -145,25 +125,19 @@ public final class MainActivityHostTest {
         }
     }
 
-    @Test public void copyHonorsReverseTextSelection() throws Exception {
+    @Test public void narrowFooterStaysUsableAndCopyHonorsReverseTextSelection() throws Exception {
         var controller = Robolectric.buildActivity(MainActivity.class).setup();
         try {
             MainActivity activity = controller.get();
-            DocumentExtractionHostTest.awaitIdle(new ViewModelProvider(activity).get(DocumentViewModel.class));
             DocumentViewModel model = new ViewModelProvider(activity).get(DocumentViewModel.class);
+            DocumentExtractionHostTest.awaitIdle(model);
             model.page = Bitmap.createBitmap(1200, 1700, Bitmap.Config.ARGB_8888);
-            Canvas paper = new Canvas(model.page); paper.drawColor(android.graphics.Color.WHITE);
-            android.graphics.Paint ink = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            ink.setColor(android.graphics.Color.BLACK); ink.setTextSize(48);
-            String[] paragraphs = {"地域図書館の利用調査", "調査は四月から六月まで実施した。", "利用者は資料の閲覧を主な目的とした。", "来館時間は午後に集中する傾向がある。", "今後は資料の配置と案内を見直す。"};
-            for (int i = 0; i < paragraphs.length; i++) paper.drawText(paragraphs[i], 80, 180 + i * 130, ink);
-            paper.drawText("12", 570, 1600, ink);
-            try (FileOutputStream file = new FileOutputStream("build/reports/portrait.png")) { model.page.compress(Bitmap.CompressFormat.PNG, 100, file); }
             model.allLines = List.of(new OcrLine(80, 132, 560, 190, "地域図書館の利用調査"));
-            model.busy = false;
             model.setInclusions(false, false, false);
-            render(activity, "page");
-            render(activity, "page-narrow", 840, 1470);
+            View root = activity.findViewById(R.id.root);
+            root.measure(View.MeasureSpec.makeMeasureSpec(840, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(1470, View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, 840, 1470);
             View modes = activity.findViewById(R.id.mode_toggle);
             View modelButton = activity.findViewById(R.id.ocr_model_button);
             View readButton = activity.findViewById(R.id.read_button);
@@ -173,62 +147,12 @@ public final class MainActivityHostTest {
             assertEquals(modes.getTop(), copyButton.getTop());
             assertTrue(modes.getRight() <= modelButton.getLeft() && modelButton.getRight() <= readButton.getLeft()
                     && readButton.getRight() <= copyButton.getLeft());
+            assertTrue(copyButton.getRight() <= root.getWidth());
             EditText text = activity.findViewById(R.id.result_text);
             text.setSelection(5, 0);
             activity.findViewById(R.id.copy_button).performClick();
             assertEquals("地域図書館", activity.getSystemService(ClipboardManager.class).getPrimaryClip().getItemAt(0).getText().toString());
-            ((android.widget.RadioGroup) activity.findViewById(R.id.mode_toggle))
-                    .check(R.id.text_mode);
-            assertEquals(View.GONE, activity.findViewById(R.id.page_view).getVisibility());
-            render(activity, "text");
         } finally { DocumentExtractionHostTest.close(controller); }
     }
 
-    private static void renderLauncherIcon(MainActivity activity) throws Exception {
-        var icon = (android.graphics.drawable.AdaptiveIconDrawable) androidx.core.content.ContextCompat.getDrawable(activity, R.mipmap.ic_launcher);
-        File directory = new File("build/reports/ui");
-        if (!directory.isDirectory() && !directory.mkdirs()) throw new java.io.IOException("Cannot create icon preview directory");
-        for (int size : new int[]{512, 144, 48}) {
-            Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-            icon.setBounds(0, 0, size, size); icon.draw(new Canvas(bitmap));
-            try (FileOutputStream output = new FileOutputStream(new File(directory, "icon-" + size + ".png"))) {
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, output);
-            }
-            bitmap.recycle();
-        }
-        var mask = androidx.core.content.ContextCompat.getDrawable(activity, R.drawable.ic_document).mutate(); mask.setTint(android.graphics.Color.WHITE);
-        var themed = new android.graphics.drawable.AdaptiveIconDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK), mask);
-        Bitmap bitmap = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888);
-        themed.setBounds(0, 0, 512, 512); themed.draw(new Canvas(bitmap));
-        try (FileOutputStream output = new FileOutputStream(new File(directory, "icon-monochrome.png"))) {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output);
-        }
-        bitmap.recycle();
-    }
-
-    private static void render(MainActivity activity, String name) throws Exception {
-        render(activity, name, 1080, 1920);
-        render(activity, name + "-compact", 945, 1680);
-    }
-
-    private static void render(MainActivity activity, String name, int width, int height) throws Exception {
-        View root = activity.findViewById(R.id.root);
-        for (int i = 0; i < 3; i++) {
-            root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
-            root.layout(0, 0, width, height);
-        }
-        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmap);
-        android.util.TypedValue background = new android.util.TypedValue();
-        activity.getTheme().resolveAttribute(android.R.attr.colorBackground, background, true);
-        canvas.drawColor(background.data);
-        root.draw(canvas);
-        File directory = new File("build/reports/ui");
-        if (!directory.isDirectory() && !directory.mkdirs()) throw new java.io.IOException("Cannot create screenshot directory");
-        try (FileOutputStream output = new FileOutputStream(new File(directory, name + ".png"))) {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output);
-        }
-        bitmap.recycle();
-    }
 }

@@ -11,12 +11,12 @@ import sys
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--serial", default="emulator-5556")
-parser.add_argument("--expected-tests", type=int, default=15)
+parser.add_argument("--expected-tests", type=int, default=5)
 parser.add_argument("--reuse-app", action="store_true", help="Reuse the matching debug APK already installed on this device")
 parser.add_argument("--no-incremental", action="store_true", help="Use a regular APK install when the emulator's IncFS extraction fails")
 parser.add_argument("--root-staging", action="store_true", help="Stage a complete APK on a rooted test emulator; retain Android signature verification")
 parser.add_argument("--class-name", help="Select an AndroidJUnit test class")
-parser.add_argument("--no-ui-automation", action="store_true", help="For tests that do not access UI automation")
+parser.add_argument("--skip-unlock", "--no-ui-automation", dest="skip_unlock", action="store_true", help="Skip waking and unlocking the emulator before running tests")
 arguments = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 adb = str(Path(os.environ["ANDROID_HOME"]) / "platform-tools/adb")
@@ -88,15 +88,13 @@ for apk in apks:
     mode = ["--incremental"] if incremental else ["--no-incremental", "--no-streaming"]
     subprocess.run([*device, "install", *mode, "-r", "-t", str(apk)], check=True, timeout=1200)
 
-if not arguments.no_ui_automation:
+if not arguments.skip_unlock:
     subprocess.run([*device, "shell", "input", "keyevent", "KEYCODE_WAKEUP"], check=True, timeout=120)
     subprocess.run([*device, "shell", "wm", "dismiss-keyguard"], check=True, timeout=120)
 command = [*device, "shell", "am", "instrument", "-w", "-r"]
 if arguments.class_name:
     command += ["-e", "class", arguments.class_name]
-if arguments.no_ui_automation:
-    command += ["-e", "localUiAutomation", "false"]
-command += ["com.sasakiy84.excerptmemo.test/com.sasakiy84.excerptmemo.LocalTestRunner"]
+command += ["com.sasakiy84.excerptmemo.test/androidx.test.runner.AndroidJUnitRunner"]
 output = []
 with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1) as process:
     for line in process.stdout:

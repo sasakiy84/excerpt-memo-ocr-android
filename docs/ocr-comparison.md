@@ -128,15 +128,7 @@ python3 -m venv /tmp/ocr-evaluation-venv
 
 `--workflow` に `ndl`、`pp`、`hybrid`、`uv-ndl`、`uv-pp`、`uv-hybrid` を指定すると各方式を比較できる。標準ではリポジトリ内の固定済みモデルを使用する。
 
-Android に組み込んだ Java コード自体の比較は、同じ写真と `truth.private.json` を持つディレクトリを指定する。
-
-```sh
-OCR_EVALUATION_DIR=/path/to/evaluation \
-  python3 scripts/gradle-cloud.py --no-daemon testDebugUnitTest \
-  --tests '*PrivateOcrBenchmarkTest' --rerun-tasks
-```
-
-写真は `input/user-01.jpg`、`input/user-02.jpg`、`input/user-03.jpg`、`input/user-05.jpg` に置き、`results/` を作成しておく。この任意テストは指定がなければスキップする。ベンチマーク用の全文結果は外部ディレクトリに保存する。
+当時の Java 側の比較は、タグ `v0.11.2` の `PrivateOcrBenchmarkTest` と `truth.private.json` を使って再現できる。現在の Java 側のモデル比較手順は [選択的再 OCR の比較](ocr-selective-comparison.md#再現) に掲載している。
 
 ## 出典とライセンス
 

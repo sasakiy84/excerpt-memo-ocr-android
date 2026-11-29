@@ -19,17 +19,10 @@ public final class CameraPreviewTest {
         float[] point = {0, 0}; matrix.mapPoints(point);
         assertEquals(0, point[0], .001f); assertEquals(960, point[1], .001f);
     }
-    @Test public void rotationCropAndMirrorKeepFocusOnDisplayedPixel() {
-        for (int rotation : new int[]{0, 90, 180, 270}) for (boolean mirror : new boolean[]{false, true}) {
-            RectF crop = new RectF(160, 120, 1120, 840);
-            Matrix display = CameraPreview.transform(1280, 960, crop, rotation, mirror, 411, 650);
-            float[] center = {640, 480}; display.mapPoints(center);
-            assertEquals(205.5f, center[0], .001f); assertEquals(325, center[1], .001f);
-            RectF visible = new RectF(); display.mapRect(visible, crop);
-            assertTrue(visible.width() >= 411 - .001f); assertTrue(visible.height() >= 650 - .001f);
-            float[] point = {500, 350}; display.mapPoints(point);
-            Matrix inverse = new Matrix(); assertTrue(display.invert(inverse)); inverse.mapPoints(point);
-            assertEquals(500, point[0], .001f); assertEquals(350, point[1], .001f);
-        }
+    @Test public void offCenterSensorPointMatchesTheRotatedMirroredPreview() {
+        Matrix display = CameraPreview.transform(1280, 960, new RectF(200, 100, 800, 500), 90, true, 300, 600);
+        float[] point = {440, 220};
+        display.mapPoints(point);
+        assertArrayEquals(new float[]{70, 240}, point, .001f);
     }
 }
